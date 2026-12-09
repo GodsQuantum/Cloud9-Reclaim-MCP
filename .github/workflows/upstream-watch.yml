@@ -25,8 +25,18 @@ jobs:
             echo "Parent upstream still at $latest"
             exit 0
           fi
-          if gh issue list --state open --limit 100 --json title --jq '.[].title' | grep -Fx 'Review upstream Reclaim MCP changes' >/dev/null; then
-            echo "Existing review issue found"
+          title="Review upstream Reclaim MCP changes"
+          body="Parent upstream moved from $baseline to $latest. Review diff in a feature branch; verify all 72 tools and their schemas. Do NOT auto-merge. Update .github/upstream-parent.sha after approved integration."
+          printf '%s\n' "$body" >> "$GITHUB_STEP_SUMMARY"
+          issues_enabled="$(gh repo view "$GH_REPO" --json hasIssuesEnabled --jq .hasIssuesEnabled)"
+          if [ "$issues_enabled" = false ]; then
+            echo "::notice::Upstream review needed; repository issues are disabled. See the run summary."
             exit 0
           fi
-          gh issue create --title 'Review upstream Reclaim MCP changes' --body "Parent upstream moved from \`$baseline\` to \`$latest\`. Review diff in a feature branch; verify all 72 tools and their schemas. Do NOT auto-merge. Update .github/upstream-parent.sha after approved integration."
+          test "$issues_enabled" = true
+          open_titles="$(gh issue list --state open --limit 100 --json title --jq '.[].title')"
+          if grep -Fx "$title" <<< "$open_titles" >/dev/null; then
+            echo "Existing review issue found; see the run summary for the latest revision."
+            exit 0
+          fi
+          gh issue create --title "$title" --body "$body"
